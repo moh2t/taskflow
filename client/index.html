@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TaskFlow</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0a0a0a; color: #e5e5e5; min-height: 100vh; }
+    .container { max-width: 700px; margin: 0 auto; padding: 2rem; }
+    h1 { font-size: 2rem; margin-bottom: 0.5rem; }
+    .subtitle { color: #888; margin-bottom: 2rem; }
+    .add-form { display: flex; gap: 0.5rem; margin-bottom: 1.5rem; }
+    .add-form input { flex: 1; padding: 0.75rem 1rem; background: #1a1a1a; border: 1px solid #333; border-radius: 8px; color: #e5e5e5; font-size: 0.95rem; }
+    .add-form select { padding: 0.75rem; background: #1a1a1a; border: 1px solid #333; border-radius: 8px; color: #e5e5e5; }
+    .add-form button { padding: 0.75rem 1.5rem; background: #6366f1; border: none; border-radius: 8px; color: white; font-weight: 600; cursor: pointer; }
+    .add-form button:hover { background: #5558e6; }
+    .filters { display: flex; gap: 0.5rem; margin-bottom: 1.5rem; }
+    .filters button { padding: 0.5rem 1rem; background: #1a1a1a; border: 1px solid #333; border-radius: 6px; color: #888; cursor: pointer; font-size: 0.85rem; }
+    .filters button.active { border-color: #6366f1; color: #6366f1; }
+    .task { display: flex; align-items: center; gap: 1rem; padding: 1rem; background: #111; border: 1px solid #222; border-radius: 10px; margin-bottom: 0.5rem; }
+    .task.completed .task-title { text-decoration: line-through; color: #555; }
+    .task input[type="checkbox"] { width: 20px; height: 20px; accent-color: #6366f1; cursor: pointer; }
+    .task-info { flex: 1; }
+    .task-title { font-weight: 500; }
+    .task-meta { font-size: 0.8rem; color: #666; margin-top: 0.25rem; }
+    .priority-high { color: #ef4444; }
+    .priority-medium { color: #f59e0b; }
+    .priority-low { color: #22c55e; }
+    .delete-btn { background: none; border: none; color: #555; cursor: pointer; font-size: 1.2rem; }
+    .delete-btn:hover { color: #ef4444; }
+    .empty { text-align: center; color: #555; padding: 3rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>TaskFlow</h1>
+    <p class="subtitle">Stay organized, get things done.</p>
+    <div class="add-form">
+      <input type="text" id="taskInput" placeholder="Add a new task..." />
+      <select id="prioritySelect">
+        <option value="medium">Medium</option>
+        <option value="high">High</option>
+        <option value="low">Low</option>
+      </select>
+      <button onclick="addTask()">Add</button>
+    </div>
+    <div class="filters">
+      <button class="active" onclick="setFilter('all', this)">All</button>
+      <button onclick="setFilter('active', this)">Active</button>
+      <button onclick="setFilter('completed', this)">Done</button>
+      <button onclick="setFilter('high', this)">High Priority</button>
+    </div>
+    <div id="taskList"></div>
+  </div>
+  <script>
+    const API = "/api/tasks";
+    let tasks = [];
+    let filter = "all";
+
+    async function fetchTasks() {
+      const res = await fetch(API);
+      tasks = await res.json();
+      render();
+    }
+
+    async function addTask() {
+      const input = document.getElementById("taskInput");
+      const priority = document.getElementById("prioritySelect").value;
+      if (!input.value.trim()) return;
+      await fetch(API, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: input.value.trim(), priority }),
+      });
+      input.value = "";
+      fetchTasks();
+    }
+
+    async function toggleTask(id, completed) {
+      await fetch(`${API}/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ completed: !completed }),
+      });
+      fetchTasks();
+    }
+
+    async function deleteTask(id) {
+      await fetch(`${API}/${id}`, { method: "DELETE" });
+      fetchTasks();
+    }
+
+    function setFilter(f, btn) {
+      filter = f;
+      document.querySelectorAll(".filters button").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      render();
+    }
+
+    function render() {
+      const list = document.getElementById("taskList");
+      let filtered = tasks;
+      if (filter === "active") filtered = tasks.filter((t) => !t.completed);
+      else if (filter === "completed") filtered = tasks.filter((t) => t.completed);
+      else if (filter === "high") filtered = tasks.filter((t) => t.priority === "high");
+
+      if (filtered.length === 0) {
+        list.innerHTML = '<div class="empty">No tasks found</div>';
+        return;
+      }
+
+      list.innerHTML = filtered
+        .map(
+          (t) => `
+        <div class="task ${t.completed ? "completed" : ""}">
+          <input type="checkbox" ${t.completed ? "checked" : ""} onchange="toggleTask('${t._id}', ${t.completed})" />
+          <div class="task-info">
+            <div class="task-title">${t.title}</div>
+            <div class="task-meta"><span class="priority-${t.priority}">${t.priority}</span> &middot; ${new Date(t.createdAt).toLocaleDateString()}</div>
+          </div>
+          <button class="delete-btn" onclick="deleteTask('${t._id}')">&times;</button>
+        </div>`
+        )
+        .join("");
+    }
+
+    document.getElementById("taskInput").addEventListener("keypress", (e) => {
+      if (e.key === "Enter") addTask();
+    });
+
+    fetchTasks();
+  </script>
+</body>
+</html>
